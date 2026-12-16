@@ -5959,7 +5959,7 @@ window.startGroupBuysListener = function () {
         window.activeGroupBuysQuery = q;
         window.activeGroupBuysListener = onValue(q, (snapshot) => {
             const items = [];
-            snapshot.forEach(child => items.push({ id: child.key, ...child.val() }));
+            snapshot.forEach(child => { items.push({ id: child.key, ...child.val() }); });
             items.sort((a, b) => (b.date || 0) - (a.date || 0));
             window.groupBuys = items;
             window.executeGroupBuyFilters();
@@ -7255,7 +7255,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.11.28';
+window.ORONTES_BUILD = '2026.12.16';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
