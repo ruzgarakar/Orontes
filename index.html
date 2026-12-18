@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <!-- app.js ile eşleşmesi gereken sürüm damgası (ikisi de aynı olmalı) -->
-    <meta name="orontes-build" content="2026.12.16">
+    <meta name="orontes-build" content="2026.12.18">
     <title>ORONTES | Hatay Yerel Pazaryeri & Hizmet Ağı</title>
     <meta name="description" content="Hatay'ın yerel ürün ve hizmet ilanları: narenciye, zeytinyağı, defne sabunu, el sanatları ve daha fazlası. Üreticiden doğrudan, aracısız ve komisyonsuz.">
     <link rel="canonical" href="https://ruzgarakar.github.io/Orontes/">
@@ -61,10 +61,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <!-- YENİ: Belge karekodu okuyucu (yönetici doğrulama paneli için) -->
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-    <!-- YENİ: Sosyal medya link önizlemesi -->
-    <meta property="og:title" content="ORONTES | Hatay Yerel Pazaryeri & Hizmet Ağı">
-    <meta property="og:description" content="Hatay'da üreticiden, el emeğinden ve yerel ustadan doğrudan alıcıya; komisyonsuz dijital pazar yeri.">
-    <meta property="og:type" content="website">
     <!-- YENİ: Ek bileşen stilleri (mevcut style.css dosyasına dokunulmamıştır) -->
     <style>
         #district-map { height: 380px; width: 100%; border-radius: 14px; }
@@ -633,11 +629,11 @@
             </div>
 
             <!-- SEKME İÇERİKLERİ -->
-            <div id="tab-content-listings" class="space-y-2.5 max-h-56 overflow-y-auto pr-1"></div>
-            <div id="tab-content-favorites" class="hidden space-y-2.5 max-h-56 overflow-y-auto pr-1"></div>
-            <div id="tab-content-offers" class="hidden space-y-2.5 max-h-56 overflow-y-auto pr-1"></div>
-            <div id="tab-content-buyrequests" class="hidden space-y-2.5 max-h-56 overflow-y-auto pr-1"></div>
-            <div id="tab-content-verification" class="hidden space-y-2.5 max-h-56 overflow-y-auto pr-1"></div>
+            <div id="tab-content-listings" class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1"></div>
+            <div id="tab-content-favorites" class="hidden space-y-2.5 max-h-[55vh] overflow-y-auto pr-1"></div>
+            <div id="tab-content-offers" class="hidden space-y-2.5 max-h-[55vh] overflow-y-auto pr-1"></div>
+            <div id="tab-content-buyrequests" class="hidden space-y-2.5 max-h-[55vh] overflow-y-auto pr-1"></div>
+            <div id="tab-content-verification" class="hidden space-y-2.5 max-h-[55vh] overflow-y-auto pr-1"></div>
 
             <div id="tab-content-settings" class="hidden space-y-4">
                 <div class="bg-lux-bg/50 p-3.5 rounded-xl border border-gray-200 space-y-2.5">
@@ -1843,18 +1839,45 @@
         }
 
         function previewAvatar(input) {
-            if (input.files && input.files[0]) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const base64Str = e.target.result;
+            const file = input.files && input.files[0];
+            if (!file) return;
+            if (!/^image\//.test(file.type)) {
+                if (window.showToast) window.showToast('Lütfen bir fotoğraf dosyası seçin.', 'warning');
+                input.value = '';
+                return;
+            }
+            if (file.size > 15 * 1024 * 1024) {
+                if (window.showToast) window.showToast('Fotoğraf çok büyük. Lütfen daha küçük bir fotoğraf seçin.', 'warning');
+                input.value = '';
+                return;
+            }
+            /* Profil fotoğrafı 256 px'e küçültülüp sıkıştırılır (birkaç MB yerine ~20-40 KB) */
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const MAX = 256;
+                    const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(img.width * scale));
+                    canvas.height = Math.max(1, Math.round(img.height * scale));
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const base64Str = canvas.toDataURL('image/jpeg', 0.82);
                     document.getElementById('settings-avatar-preview').src = base64Str;
                     document.getElementById('settings-avatar-preview').classList.remove('hidden');
                     document.getElementById('settings-avatar-placeholder').classList.add('hidden');
-                    
                     document.getElementById('update-avatar-base64').value = base64Str;
-                }
-                reader.readAsDataURL(input.files[0]);
-            }
+                };
+                img.onerror = function() {
+                    if (window.showToast) window.showToast('Bu fotoğraf açılamadı. Lütfen başka bir fotoğraf deneyin.', 'warning');
+                    input.value = '';
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
         }
     </script>
 
@@ -1929,6 +1952,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=2026.12.16"></script>
+    <script type="module" src="app.js?v=2026.12.18"></script>
 </body>
 </html>

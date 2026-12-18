@@ -102,7 +102,7 @@ window.getPriceAlerts = function () {
     const out = [];
     const favs = (window.userExtraData && window.userExtraData.favorites) || {};
     Object.keys(favs).forEach(favId => {
-        const item = (window.listings || []).find(l => l.id === favId);
+        const item = window.findListing(favId);
         if (!item || !item.priceHistory || !item.priceHistory.length) return;
         const last = item.priceHistory[item.priceHistory.length - 1];
         if (item.price === last.price) return;
@@ -262,8 +262,9 @@ window.showToast = function(message, type = 'success') {
     const toast = document.createElement('div');
     toast.innerHTML = `<div style="display:flex; align-items:center; gap:10px;">
         <i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : (type === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-check')}"></i>
-        <span>${message}</span>
+        <span class="orontes-toast-text"></span>
     </div>`;
+    toast.querySelector('.orontes-toast-text').textContent = String(message == null ? '' : message);
     toast.style.position = 'fixed';
     toast.style.bottom = '20px';
     toast.style.right = '20px';
@@ -569,6 +570,40 @@ window.updateNotificationBadge = function() {
             badge.style.display = 'none';
         }
     }
+};
+
+
+/* İlan arama: ana listede (son 60 ilan) yoksa önbellekten bakar.
+   Hesabım > İlanlarım / Favorilerim ve eski bağlantılar 60'tan eski ilanları da görebilsin diye. */
+window.extraListings = window.extraListings || {};
+window.findListing = function (id) {
+    if (!id) return null;
+    return (window.listings || []).find(l => l.id === id) || window.extraListings[id] || null;
+};
+window.cacheListings = function (obj) {
+    Object.entries(obj || {}).forEach(([id, val]) => { if (val) window.extraListings[id] = { id, ...val }; });
+};
+window.fetchMyListings = async function () {
+    if (!window.currentUser) return [];
+    try {
+        const snap = await get(query(ref(db, 'listings'), orderByChild('uid'), equalTo(window.currentUser.uid)));
+        window.cacheListings(snap.val());
+    } catch (err) { console.warn('İlanlarım okunamadı:', err); }
+    return Object.values(window.extraListings).filter(l => l.uid === window.currentUser.uid);
+};
+window.fetchListingsByIds = async function (ids) {
+    const missing = (ids || []).filter(id => !window.findListing(id));
+    await Promise.all(missing.map(async id => {
+        try {
+            const snap = await get(ref(db, 'listings/' + id));
+            if (snap.exists()) window.extraListings[id] = { id, ...snap.val() };
+        } catch (err) { /* silinmiş ya da okunamadı */ }
+    }));
+};
+window.openMissingListing = async function (id) {
+    await window.fetchListingsByIds([id]);
+    if (window.findListing(id)) { openDetailModal(id); return; }
+    window.showToast("Bu ilan kaldırılmış veya artık yayında değil.", "warning");
 };
 
 window.activeDbListener = null;
@@ -942,7 +977,7 @@ window.handleFormSubmit = async function(e) {
     const editId = document.getElementById('edit-listing-id').value;
     let existingItem = null;
     if (editId) {
-        existingItem = (window.listings || []).find(l => l.id === editId);
+        existingItem = window.findListing(editId);
         if (!existingItem || existingItem.uid !== window.currentUser.uid) {
             window.showToast("Bu ilanı düzenleme yetkiniz yok.", "error");
             return;
@@ -958,6 +993,13 @@ window.handleFormSubmit = async function(e) {
         return;
     }
     if (sellerEl) sellerEl.value = nameCheck.value;
+
+    const formPhoneDigits = String(document.getElementById('form-phone').value || '').replace(/[^0-9]/g, '');
+    if (formPhoneDigits.length < 10 || formPhoneDigits.length > 12) {
+        window.showToast("Lütfen geçerli bir WhatsApp numarası girin (örn: 05XX XXX XX XX).", "warning");
+        document.getElementById('form-phone').focus();
+        return;
+    }
 
     const neighborhoodEl = document.getElementById('form-neighborhood');
     const neighborhoodCheck = window.validateNeighborhood(neighborhoodEl ? neighborhoodEl.value : '');
@@ -1058,8 +1100,8 @@ window.handleFormSubmit = async function(e) {
         closeFormModal();
         closeDetailModal();
     } catch (err) {
-        window.showToast('İlan kaydedilemedi. Geçersiz veri girilmiş olabilir.', "error");
-        window.showErrorPage(400, "Form Gönderim Hatası");
+        console.warn('İlan kaydedilemedi:', err);
+        window.showToast('İlan kaydedilemedi. İnternet bağlantınızı ve formdaki bilgileri kontrol edip tekrar deneyin; doldurduğunuz bilgiler duruyor.', "error");
     } finally {
         submitBtn.disabled = false;
         submitBtn.innerText = "İlanı Kaydet";
@@ -1093,17 +1135,19 @@ window.updateAccountDetails = async function() {
             const newUsernameKey = window.sanitizeUsernameKey(newUsername);
             const oldUsernameKey = window.sanitizeUsernameKey(window.userExtraData.username);
             
-            const usernameSnap = await get(ref(db, 'usernames/' + newUsernameKey));
-            if (usernameSnap.exists()) {
+            const usernameSnap = newUsernameKey === oldUsernameKey ? null : await get(ref(db, 'usernames/' + newUsernameKey));
+            if (usernameSnap && usernameSnap.exists() && (usernameSnap.val() || {}).uid !== window.currentUser.uid) {
                 window.showToast("❌ Bu kullanıcı adı başkası tarafından alınmış!", "error");
                 btn.disabled = false;
                 btn.innerText = "Değişiklikleri Kaydet";
                 return;
             }
             
-            await update(ref(db, 'usernames/' + newUsernameKey), { uid: window.currentUser.uid });
-            if (window.userExtraData.username) {
-                await remove(ref(db, 'usernames/' + oldUsernameKey));
+            if (newUsernameKey !== oldUsernameKey) {
+                await update(ref(db, 'usernames/' + newUsernameKey), { uid: window.currentUser.uid });
+                if (window.userExtraData.username) {
+                    await remove(ref(db, 'usernames/' + oldUsernameKey));
+                }
             }
         }
 
@@ -1205,7 +1249,8 @@ window.deleteCurrentListing = async function(id) {
     const targetId = id || window.activeListingId;
     if (!targetId || !window.currentUser) return;
 
-    const target = (window.listings || []).find(l => l.id === targetId);
+    const target = window.findListing(targetId);
+    if (window.extraListings) delete window.extraListings[targetId];
     if (!target || target.uid !== window.currentUser.uid) {
         window.showToast("Bu ilanı silme yetkiniz yok.", "error");
         return;
@@ -1453,7 +1498,7 @@ window.openSellerProfileModal = async function(sellerUid) {
                 sortedBadges.forEach(([badgeName, count]) => {
                     const bSpan = document.createElement('span');
                     bSpan.className = "bg-lux-dark text-lux-gold text-[10px] font-bold px-2.5 py-1 rounded-full mr-1.5 mb-1.5 inline-flex items-center border border-lux-gold shadow-sm";
-                    bSpan.innerHTML = `${badgeName} <span class="bg-lux-gold text-lux-dark rounded-full px-1.5 py-0.5 text-[9px] ml-1.5 font-extrabold">${count}</span>`;
+                    bSpan.innerHTML = `${escapeHtml(badgeName)} <span class="bg-lux-gold text-lux-dark rounded-full px-1.5 py-0.5 text-[9px] ml-1.5 font-extrabold">${escapeHtml(String(count))}</span>`;
                     badgesDOM.appendChild(bSpan);
                 });
             }
@@ -1636,7 +1681,7 @@ window.loadIncomingOffers = async function() {
                         ` : ''}
                     `;
                 } else {
-                    const targetListing = (window.listings || []).find(l => l.id === o.listingId);
+                    const targetListing = window.findListing(o.listingId);
                     const counterpartyName = targetListing
                         ? (targetListing.seller || 'Satıcı')
                         : ((o.offerKind === 'supply' || o.offerKind === 'group') ? 'Alıcı' : 'Satıcı');
@@ -2471,7 +2516,7 @@ window.geocodeAddress = async function() {
         const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(searchQuery)}`;
         let results;
         try { results = await window.nominatimFetch(url); }
-        catch (netErr) { window.showErrorPage(400, "API Bağlantı Hatası"); return; }
+        catch (netErr) { window.showToast("Adres arama servisine şu an ulaşılamıyor. Konumu haritadan elle işaretleyebilirsiniz.", "error"); return; }
 
         if (!results || results.length === 0) {
             window.showToast("Adres bulunamadı. Lütfen haritadan elle işaretleyin.", "error");
@@ -2539,9 +2584,9 @@ function updateFormMapCenter(district) {
 
 function shareOnWhatsApp() {
     window.track('share', { method: 'whatsapp', content_type: 'listing' });
-    const item = (window.listings || []).find(l => l.id === window.activeListingId);
+    const item = window.findListing(window.activeListingId);
     if (!item) return;
-    const text = `📌 YEREL PAZAR & HİZMET AĞI\n\n📌 ${escapeHtml(item.title)}\n💰 Fiyat: ${item.price} TL ${item.unit ? '/ ' + item.unit : ''}\n📍 Konum: ${item.outsideHatay ? escapeHtml(window.getListingLocationText(item)) : 'Hatay / ' + escapeHtml(item.district)}\n\nİlanı İnceleyin: ${typeof window.getListingShareUrl === 'function' ? window.getListingShareUrl(item.id) : window.location.href}`;
+    const text = `📌 YEREL PAZAR & HİZMET AĞI\n\n📌 ${item.title || ''}\n💰 Fiyat: ${item.price} TL ${item.unit ? '/ ' + item.unit : ''}\n📍 Konum: ${item.outsideHatay ? window.getListingLocationText(item) : 'Hatay / ' + (item.district || '')}\n\nİlanı İnceleyin: ${typeof window.getListingShareUrl === 'function' ? window.getListingShareUrl(item.id) : window.location.href}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
 }
 
@@ -2635,7 +2680,15 @@ function loadFavoriteListings() {
     const container = document.getElementById('tab-content-favorites');
     if (!container) return;
     const favIds = Object.keys(window.userExtraData.favorites || {});
-    const favItems = (window.listings || []).filter(l => favIds.includes(l.id));
+    const favItems = favIds.map(id => window.findListing(id)).filter(Boolean);
+    const missingFavs = favIds.filter(id => !window.findListing(id));
+    if (missingFavs.length && !loadFavoriteListings._busy) {
+        loadFavoriteListings._busy = true;
+        window.fetchListingsByIds(missingFavs).then(() => {
+            loadFavoriteListings._busy = false;
+            if (missingFavs.some(id => window.findListing(id))) loadFavoriteListings();
+        });
+    }
 
     container.innerHTML = '';
     if (favItems.length === 0) {
@@ -2885,8 +2938,22 @@ function openAccountModal() {
 
     switchAccountTab('listings');
 
+    window.renderMyListingsTab();
+    window.fetchMyListings().then(() => {
+        const modal = document.getElementById('account-modal');
+        if (modal && !modal.classList.contains('hidden')) window.renderMyListingsTab();
+    });
+
+    document.getElementById('account-modal').classList.remove('hidden');
+}
+
+window.renderMyListingsTab = function () {
+    if (!window.currentUser) return;
     const myListingsContainer = document.getElementById('tab-content-listings');
-    const myListings = (window.listings || []).filter(l => l.uid === window.currentUser.uid);
+    const myMap = {};
+    Object.values(window.extraListings || {}).forEach(l => { if (l.uid === window.currentUser.uid) myMap[l.id] = l; });
+    (window.listings || []).forEach(l => { if (l.uid === window.currentUser.uid) myMap[l.id] = l; });
+    const myListings = Object.values(myMap).sort((a, b) => (b.date || 0) - (a.date || 0));
 
     myListingsContainer.innerHTML = '';
     if (myListings.length === 0) {
@@ -2912,8 +2979,7 @@ function openAccountModal() {
         });
     }
 
-    document.getElementById('account-modal').classList.remove('hidden');
-}
+};
 
 function closeAccountModal() { document.getElementById('account-modal').classList.add('hidden'); }
 
@@ -2971,10 +3037,12 @@ function openFormModal() {
 }
 
 function openFormModalForEdit() {
-    const item = (window.listings || []).find(l => l.id === window.activeListingId);
+    const item = window.findListing(window.activeListingId);
     if (!item) return;
 
     document.getElementById('edit-listing-id').value = item.id;
+    const editFileInput = document.getElementById('form-file');
+    if (editFileInput) editFileInput.value = '';
     document.getElementById('form-modal-title').innerText = "İlanı Düzenle";
     document.getElementById('form-title').value = item.title;
     
@@ -3048,7 +3116,11 @@ function openAuthModal(mode) {
     document.getElementById('auth-modal').classList.remove('hidden');
 }
 
-function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
+function closeAuthModal() {
+    document.getElementById('auth-modal').classList.add('hidden');
+    /* Doğrulanmamış e-postayla açılmış oturum arka planda açık kalmasın */
+    if (auth.currentUser && !auth.currentUser.emailVerified) { signOut(auth).catch(() => {}); }
+}
 window.toggleAuthMode = function() { 
     const currentMode = document.getElementById('auth-mode').value;
     const targetMode = currentMode === 'login' ? 'register' : 'login';
@@ -3057,6 +3129,8 @@ window.toggleAuthMode = function() {
     document.getElementById('auth-phone').value = '';
     document.getElementById('auth-email').value = '';
     document.getElementById('auth-password').value = '';
+    const termsBoxReset = document.getElementById('auth-terms');
+    if (termsBoxReset) termsBoxReset.checked = false;
     
     const resendBtn = document.getElementById('resend-verification-btn');
     if (resendBtn) resendBtn.classList.add('hidden');
@@ -3078,7 +3152,7 @@ function openReportModal() {
         return;
     }
 
-    const item = (window.listings || []).find(l => l.id === window.activeListingId);
+    const item = window.findListing(window.activeListingId);
     if (item && item.uid === window.currentUser.uid) {
         window.showToast("Kendi ilanınızı şikayet edemezsiniz.", "warning");
         return;
@@ -3116,7 +3190,7 @@ async function handleReportSubmit(e) {
         return;
     }
 
-    const item = (window.listings || []).find(l => l.id === listingId) || null;
+    const item = window.findListing(listingId) || null;
     if (item && item.uid === window.currentUser.uid) {
         window.showToast("Kendi ilanınızı şikayet edemezsiniz.", "warning");
         return;
@@ -3232,6 +3306,7 @@ function renderListings() {
                         <span class="text-[9px] text-gray-400 block">${escapeHtml(item.unit || 'Fiyat')}</span>
                         <span class="text-base font-bold text-lux-dark">${item.price} TL</span>
                         ${priceHistoryBadge}
+                        ${item.isDiscount ? '<span class="inline-block mt-1 bg-emerald-600 text-white font-bold text-[9px] px-1.5 py-0.5 rounded">🏷️ İndirimli</span>' : ''}
                         ${item.businessType === 'Toptancı' && item.minOrderQty ? `<span class="text-[9px] text-lux-olive font-semibold block mt-0.5">Min. sipariş: ${escapeHtml(item.minOrderQty)}</span>` : ''}
                     </div>
                     <button onclick="openDetailModal('${escapeHtml(item.id)}')" class="text-[11px] bg-lux-bg hover:bg-lux-sage/30 text-lux-dark font-semibold px-2.5 py-1.5 rounded-lg transition">${primaryBtnText}</button>
@@ -3337,8 +3412,8 @@ function closeFormModal() { document.getElementById('form-modal').classList.add(
 function closeDetailModal() { document.getElementById('detail-modal').classList.add('hidden'); window.activeListingId = null; }
 
 function openDetailModal(id) {
-    const item = (window.listings || []).find(l => l.id === id);
-    if (!item) return;
+    const item = window.findListing(id);
+    if (!item) { if (id) window.openMissingListing(id); return; }
 
     window.activeListingId = id;
     window.activeSellerUid = item.uid;
@@ -3431,7 +3506,7 @@ function openDetailModal(id) {
         detailWhatsAppBtn.target = "_self";
         detailWhatsAppBtn.className = "bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-semibold text-xs transition flex items-center space-x-1 shadow-sm";
     } else if (detailWhatsAppBtn) {
-        const waMsg = `Merhaba ${item.seller}, sisteminizdeki "${escapeHtml(item.title)}" ilanınız/hizmetiniz hakkında görüşmek istiyorum.`;
+        const waMsg = `Merhaba ${item.seller || ''}, sisteminizdeki "${item.title || ''}" ilanınız/hizmetiniz hakkında görüşmek istiyorum.`;
         detailWhatsAppBtn.href = `https://wa.me/90${cleanPhone}?text=${encodeURIComponent(waMsg)}`;
         detailWhatsAppBtn.target = "_blank";
         detailWhatsAppBtn.dataset.contactKind = 'ilan';
@@ -5261,12 +5336,13 @@ window.handleDeepLink = async function () {
     else if (groupId) window.showView('birlikte', { scroll: false, push: false });
 
     if (listingId) {
-        let item = (window.listings || []).find(l => l.id === listingId);
+        let item = window.findListing(listingId);
         if (!item) {
             try {
                 const snap = await get(ref(db, 'listings/' + listingId));
                 if (snap.exists()) {
                     item = { id: listingId, ...snap.val() };
+                    window.extraListings[listingId] = item;
                     window.listings = [...(window.listings || []), item];
                 }
             } catch (e) {}
@@ -5557,7 +5633,7 @@ window.buildQrPoster = async function (item) {
 
 window.openShareCardModal = async function (listingId) {
     const id = listingId || window.activeListingId;
-    let item = (window.listings || []).find(l => l.id === id);
+    let item = window.findListing(id);
 
     // İlan yerel listede yoksa (örn. QR/derin bağlantıyla açıldıysa) doğrudan çek
     if (!item && id) {
@@ -5627,7 +5703,7 @@ window.safeFileName = function (text, fallback) {
 
 window.getActiveShareItem = function () {
     return window.activeShareItem
-        || (window.listings || []).find(l => l.id === window.activeShareListingId)
+        || window.findListing(window.activeShareListingId)
         || null;
 };
 
@@ -5880,7 +5956,7 @@ window.submitSubscriptionRequest = async function () {
         return;
     }
 
-    const item = (window.listings || []).find(l => l.id === window.activeListingId);
+    const item = window.findListing(window.activeListingId);
     if (!item) return;
 
     if (item.uid === window.currentUser.uid) {
@@ -6218,6 +6294,11 @@ window.handleGroupBuySubmit = async function (e) {
     }
     if (targetQty <= 0) {
         window.showToast("Hedef miktar 0'dan büyük olmalıdır.", "warning");
+        return;
+    }
+    const gbPhoneDigits = phone.replace(/[^0-9]/g, '');
+    if (gbPhoneDigits.length < 10 || gbPhoneDigits.length > 12) {
+        window.showToast("Lütfen geçerli bir WhatsApp numarası girin (örn: 05XX XXX XX XX).", "warning");
         return;
     }
 
@@ -7255,7 +7336,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.16';
+window.ORONTES_BUILD = '2026.12.18';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
@@ -8760,6 +8841,9 @@ window.toggleVerifiedOnly = function () {
 
 if (window.I18N_TR2AR) {
     Object.assign(window.I18N_TR2AR, {
+        "Örn: Kışlak Mahallesi / Karaali Köyü": "مثال: حي كيشلاك / قرية قره علي",
+        "Gerçek Ad Soyad / Firma Ünvanı*": "الاسم الحقيقي الكامل / اسم الشركة*",
+        "🏷️ İndirimli": "🏷️ مخفَّض",
         "Acil": "عاجل",
         "Hatay Dışı": "خارج هاتاي",
         "Hizmet": "خدمة",
