@@ -55,3 +55,29 @@ input[type="password"]::-ms-clear {
         height: 150px; 
     }
 }
+
+/* ---------- Açılır pencereler (özellikle iPhone) ----------
+   Pencere açıkken arkadaki sayfa kaymasın, alt menü pencereyi kapatmasın. */
+html.modal-open body {
+    position: fixed;
+    left: 0;
+    right: 0;
+    width: 100%;
+    overflow: hidden;
+}
+html.modal-open, html.modal-open body { overscroll-behavior: none; }
+html.modal-open #bottom-nav { display: none !important; }
+
+.fixed.inset-0 {
+    overscroll-behavior: contain;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.fixed.inset-0 .overflow-y-auto {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+/* iPhone Safari'de 90vh, adres çubuğunun arkasında kalan alanı da sayar;
+   görünen ekran yüksekliğine (dvh) göre sınırla */
+@supports (height: 100dvh) {
+    .fixed.inset-0 > .max-h-\[90vh\] { max-height: calc(100dvh - 2rem - env(safe-area-inset-bottom)); }
+}

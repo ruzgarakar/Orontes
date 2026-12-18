@@ -7336,7 +7336,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.18';
+window.ORONTES_BUILD = '2026.12.19';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
@@ -8836,6 +8836,39 @@ window.toggleVerifiedOnly = function () {
     window.renderVerifiedToggle();
     if (typeof window.executeLocalFilters === 'function') window.executeLocalFilters();
 };
+
+/* ------------------------- AÇILIR PENCERE KAYDIRMA KİLİDİ -------------------------
+   iPhone'da pencere (ilan detayı vb.) açıkken parmak hareketi arkadaki sayfayı kaydırıyordu.
+   Herhangi bir tam ekran pencere açıkken sayfayı yerinde sabitler, kapanınca eski yerine döner. */
+(function setupModalScrollLock() {
+    let lockedY = 0;
+    let locked = false;
+    const overlays = () => Array.from(document.querySelectorAll('.fixed.inset-0'));
+    const isOpen = el => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none';
+
+    window.updateModalScrollLock = function () {
+        const anyOpen = overlays().some(isOpen);
+        if (anyOpen && !locked) {
+            lockedY = window.scrollY || window.pageYOffset || 0;
+            document.body.style.top = `-${lockedY}px`;
+            document.documentElement.classList.add('modal-open');
+            locked = true;
+        } else if (!anyOpen && locked) {
+            document.documentElement.classList.remove('modal-open');
+            document.body.style.top = '';
+            window.scrollTo(0, lockedY);
+            locked = false;
+        }
+    };
+
+    const start = () => {
+        const obs = new MutationObserver(() => window.updateModalScrollLock());
+        overlays().forEach(el => obs.observe(el, { attributes: true, attributeFilter: ['class', 'style'] }));
+        window.updateModalScrollLock();
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+})();
 
 /* ------------------------------- ARAPÇA KARŞILIKLAR ------------------------------- */
 
