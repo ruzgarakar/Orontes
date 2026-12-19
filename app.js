@@ -3313,11 +3313,23 @@ function renderListings() {
                 </div>
             </div>
         `;
+        window.makeCardClickable(card, () => openDetailModal(item.id));
         grid.appendChild(card);
     });
 
     renderPaginationControls(items.length);
 }
+
+/* Kartın boş bir yerine basınca detay açılsın (butonlar, linkler ve kendi tıklaması olan öğeler hariç) */
+window.makeCardClickable = function (card, open) {
+    card.classList.add('cursor-pointer');
+    card.addEventListener('click', (e) => {
+        if (e.target.closest('button, a, input, select, textarea, label, [onclick]')) return;
+        const sel = window.getSelection ? String(window.getSelection()) : '';
+        if (sel.length > 0) return;
+        open();
+    });
+};
 
 function renderPaginationControls(totalItems) {
     const container = document.getElementById('pagination-container');
@@ -3840,6 +3852,7 @@ window.renderBuyRequests = function () {
                 </button>
             </div>
         `;
+        window.makeCardClickable(card, () => window.openBuyRequestDetail(rq.id));
         grid.appendChild(card);
     });
 
@@ -6182,6 +6195,7 @@ window.renderGroupBuys = function () {
                 </button>
             </div>
         `;
+        window.makeCardClickable(card, () => window.openGroupBuyDetail(gb.id));
         grid.appendChild(card);
     });
 };
@@ -7336,7 +7350,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.19';
+window.ORONTES_BUILD = '2026.12.20';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
