@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <!-- app.js ile eşleşmesi gereken sürüm damgası (ikisi de aynı olmalı) -->
-    <meta name="orontes-build" content="2026.12.20">
+    <meta name="orontes-build" content="2026.12.21">
     <title>ORONTES | Hatay Yerel Pazaryeri & Hizmet Ağı</title>
     <meta name="description" content="Hatay'ın yerel ürün ve hizmet ilanları: narenciye, zeytinyağı, defne sabunu, el sanatları ve daha fazlası. Üreticiden doğrudan, aracısız ve komisyonsuz.">
     <link rel="canonical" href="https://ruzgarakar.github.io/Orontes/">
@@ -56,7 +56,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css" />
     <!-- Harici Stil Dosyası -->
-    <link rel="stylesheet" href="style.css?v=2026.12.19">
+    <link rel="stylesheet" href="style.css?v=2026.12.21">
     <!-- YENİ: QR Kod Kütüphanesi -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <!-- YENİ: Belge karekodu okuyucu (yönetici doğrulama paneli için) -->
@@ -120,6 +120,7 @@
             </div>
 
             <div class="flex items-center space-x-1.5 sm:space-x-2 mt-2 sm:mt-0">
+                <button id="large-text-btn" onclick="window.toggleLargeText()" title="Büyük yazı" aria-label="Büyük yazı" aria-pressed="false" class="px-2 py-1 rounded-lg text-[11px] font-bold text-lux-sage hover:text-white bg-lux-olive/40 border border-lux-gold/20 transition">A+</button>
                 <!-- YENİ: DİL SEÇİMİ (TÜRKÇE / ARAPÇA) -->
                 <div class="flex items-center bg-lux-olive/40 rounded-xl p-0.5 border border-lux-gold/20 mr-1">
                     <button id="lang-btn-tr" onclick="window.setLanguage('tr')" title="Türkçe" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-lux-gold text-lux-dark transition">TR</button>
@@ -1061,6 +1062,7 @@
                     <input type="hidden" id="form-image">
                 </div>
                 <textarea id="form-desc" rows="2" placeholder="İlan detayları, açıklamalar..." class="w-full border border-gray-200 p-2 rounded-xl text-xs bg-lux-bg/20 outline-none"></textarea>
+                <button type="button" onclick="window.toggleVoiceInput('form-desc', this)" class="voice-input-btn hidden mt-1.5 inline-flex items-center gap-1.5 bg-lux-bg hover:bg-lux-sage/30 text-lux-dark font-semibold px-3 py-1.5 rounded-lg text-[11px] transition"><i class="fa-solid fa-microphone text-lux-olive"></i> <span>Konuşarak yaz</span></button>
                  
                 <div class="bg-lux-bg/50 p-3.5 rounded-xl border border-gray-200 space-y-2.5">
                     <div class="flex items-center justify-between">
@@ -1074,6 +1076,7 @@
                 </div>
 
               <button type="submit" id="submit-btn" class="w-full bg-lux-dark hover:bg-lux-olive text-white font-bold py-2.5 rounded-xl shadow transition text-xs">İlanı Kaydet</button>
+                <p class="text-center mt-2"><button type="button" id="draft-clear-link" onclick="window.clearListingDraft(true)" class="hidden text-[11px] text-gray-400 underline">Taslağı sil</button></p>
             </form>
         </div>
     </div>
@@ -1952,6 +1955,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=2026.12.20"></script>
+    <script type="module" src="app.js?v=2026.12.21"></script>
 </body>
 </html>

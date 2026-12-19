@@ -482,6 +482,7 @@ onAuthStateChanged(auth, async (user) => {
         // Hasat takvimi kullanıcı verisi gelmeden çizilmiş olabilir: "Bildirim Açık" düğmeleri doğru görünsün
         if (typeof window.renderHarvestCalendar === 'function') window.renderHarvestCalendar();
         if (typeof window.refreshAdminButton === 'function') window.refreshAdminButton();
+        if (typeof window.checkStaleListings === 'function') setTimeout(() => window.checkStaleListings(), 4000);
 
         window.activeOffersQuery = query(ref(db, 'offers'), orderByChild('sellerUid'), equalTo(user.uid));
         window.activeOffersListener = onValue(window.activeOffersQuery, (snapshot) => {
@@ -630,6 +631,7 @@ window.triggerDatabaseFilter = function(category = '') {
         });
         
         window.listings = items;
+        window.listingsLoaded = true;
 
         // Favori fiyat değişimleri: rozeti güncelle, yeşil kutuyu olay başına bir kez göster
         if (typeof window.processPriceAlerts === 'function') window.processPriceAlerts();
@@ -1095,6 +1097,7 @@ window.handleFormSubmit = async function(e) {
             try { await remove(ref(db, 'listingImages/' + listingId)); } catch (e) {}
         }
         window.showToast(editId ? 'İlan başarıyla güncellendi!' : 'İlanınız yayına alındı!', "success");
+        if (!editId && typeof window.clearListingDraft === 'function') window.clearListingDraft();
         if (!editId) { window.bumpCounter('ilan'); window.track('listing_create', { category: category }); }
         if (replacedUrls.length) window.deleteStoredImages(replacedUrls);
         closeFormModal();
@@ -2963,14 +2966,16 @@ window.renderMyListingsTab = function () {
             const row = document.createElement('div');
             row.className = "flex justify-between items-center bg-lux-bg/40 p-2.5 rounded-xl border border-gray-200/60 text-xs";
             row.innerHTML = `
-                <div class="flex items-center space-x-2">
-                    <img src="${escapeHtml(window.listingThumb(item))}" loading="lazy" class="w-10 h-10 rounded-lg object-cover">
-                    <div>
+                <div class="flex items-center space-x-2 min-w-0">
+                    <img src="${escapeHtml(window.listingThumb(item))}" loading="lazy" class="w-10 h-10 rounded-lg object-cover${item.soldOut ? ' grayscale opacity-60' : ''}">
+                    <div class="min-w-0">
                         <span class="font-bold text-lux-dark block line-clamp-1">${escapeHtml(item.title)}</span>
-                        <span class="text-[10px] text-gray-500">${item.price} TL • ${escapeHtml(window.getListingPlaceText(item))}</span>
+                        <span class="text-[10px] text-gray-500">${item.price} TL • ${escapeHtml(window.getListingPlaceText(item))}${item.soldOut ? ' • <b class="text-gray-700">📦 Stok bitti</b>' : ''}</span>
+                        ${window.getStaleNoticeHtml(item)}
                     </div>
                 </div>
-                <div class="flex space-x-1">
+                <div class="flex space-x-1 flex-shrink-0">
+                    <button onclick="window.toggleSoldOut('${escapeHtml(item.id)}')" title="${item.soldOut ? 'Stoğa geri al' : 'Stok bitti olarak işaretle'}" class="${item.soldOut ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-700'} text-[10px] px-2 py-1 rounded font-semibold">${item.soldOut ? '↩️ Stokta' : '📦 Bitti'}</button>
                     <button onclick="openDetailModal('${escapeHtml(item.id)}'); closeAccountModal();" class="bg-lux-dark text-white text-[10px] px-2 py-1 rounded">İncele</button>
                     <button onclick="deleteCurrentListing('${escapeHtml(item.id)}')" class="bg-red-100 text-red-600 text-[10px] px-2 py-1 rounded"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
@@ -3029,6 +3034,7 @@ function openFormModal() {
     if (minOrd) minOrd.value = '';
     
     window.toggleDynamicFields(); 
+    if (typeof window.restoreListingDraft === 'function') window.restoreListingDraft();
     document.getElementById('form-modal').classList.remove('hidden'); 
     
     setTimeout(() => {
@@ -3239,6 +3245,13 @@ function renderListings() {
     if (countEl) countEl.innerText = `${items.length} ${window.orontesT('list.found', 'İlan/Hizmet Bulundu')}`;
     grid.innerHTML = '';
 
+    if (items.length === 0 && !window.listingsLoaded) {
+        if (typeof window.renderListingSkeleton === 'function') window.renderListingSkeleton(grid);
+        const pagC = document.getElementById('pagination-container');
+        if (pagC) pagC.innerHTML = '';
+        return;
+    }
+
     if (items.length === 0) {
         grid.innerHTML = window.verifiedOnlyFilter
             ? `<div class="col-span-full text-center py-16 bg-white rounded-2xl border border-gray-200 text-gray-500 text-xs">
@@ -3246,14 +3259,20 @@ function renderListings() {
                 Bu kriterlere uyan doğrulanmış üretici ilanı bulunamadı.
                 <button onclick="window.toggleVerifiedOnly()" class="block mx-auto mt-3 bg-lux-bg hover:bg-lux-sage/30 text-lux-dark font-semibold px-3 py-1.5 rounded-lg text-[11px] transition">Tüm ilanları göster</button>
                </div>`
-            : `<div class="col-span-full text-center py-16 bg-white rounded-2xl border border-gray-200 text-gray-400 text-xs">${window.orontesT('list.empty', 'Aradığınız kriterlere uygun sonuç bulunamadı.')}</div>`;
+            : `<div class="col-span-full text-center py-14 bg-white rounded-2xl border border-gray-200 text-gray-400 text-xs px-4">
+                ${window.orontesT('list.empty', 'Aradığınız kriterlere uygun sonuç bulunamadı.')}
+                <p class="text-gray-500 font-semibold mt-3">Aradığını bulamadın mı? Alım talebi aç, üreticiler sana ulaşsın.</p>
+                <button onclick="window.openBuyRequestFromSearch()" class="block mx-auto mt-2.5 bg-lux-gold hover:bg-[#ad9868] text-lux-dark font-bold px-4 py-2 rounded-xl text-xs transition">🤝 Alım Talebi Aç</button>
+               </div>`;
         const pagContainer = document.getElementById('pagination-container');
         if (pagContainer) pagContainer.innerHTML = '';
         return;
     }
 
+    // Stoğu biten ilanlar listenin sonuna
+    const orderedItems = items.filter(i => !i.soldOut).concat(items.filter(i => i.soldOut));
     const startIndex = (window.currentPage - 1) * window.itemsPerPage;
-    const paginatedItems = items.slice(startIndex, startIndex + window.itemsPerPage);
+    const paginatedItems = orderedItems.slice(startIndex, startIndex + window.itemsPerPage);
 
     paginatedItems.forEach(item => {
         const card = document.createElement('div');
@@ -3277,7 +3296,7 @@ function renderListings() {
             ? window.orontesT('card.getOffer', 'Teklif Al')
             : window.orontesT('card.review', 'İncele');
 
-        card.className = `bg-white rounded-2xl overflow-hidden hover:shadow-lg transition-all duration-300 ${window.currentViewMode === 'list' ? 'flex flex-row' : 'flex flex-col justify-between'} ${cardStyle}`;
+        card.className = `bg-white rounded-2xl overflow-hidden hover:shadow-lg transition-all duration-300 ${window.currentViewMode === 'list' ? 'flex flex-row' : 'flex flex-col justify-between'} ${cardStyle}${item.soldOut ? ' listing-sold-out' : ''}`;
         card.innerHTML = `
             <div>
                 <div class="listing-card-image relative h-44 overflow-hidden bg-lux-bg/50">
@@ -3289,6 +3308,7 @@ function renderListings() {
                     <div class="card-verified-slot absolute top-2.5 left-2.5">
                         ${typeof window.getVerifiedCardBadge === 'function' ? window.getVerifiedCardBadge(item.uid) : ''}
                     </div>
+                    ${item.soldOut ? '<div class="absolute bottom-2.5 left-2.5 bg-gray-800/85 text-white text-[10px] font-bold px-2 py-1 rounded-lg">📦 Stok bitti</div>' : ''}
                 </div>
                 <div class="p-3.5">
                     <div class="flex justify-between items-center text-[10px] text-gray-400 mb-1">
@@ -3309,7 +3329,10 @@ function renderListings() {
                         ${item.isDiscount ? '<span class="inline-block mt-1 bg-emerald-600 text-white font-bold text-[9px] px-1.5 py-0.5 rounded">🏷️ İndirimli</span>' : ''}
                         ${item.businessType === 'Toptancı' && item.minOrderQty ? `<span class="text-[9px] text-lux-olive font-semibold block mt-0.5">Min. sipariş: ${escapeHtml(item.minOrderQty)}</span>` : ''}
                     </div>
-                    <button onclick="openDetailModal('${escapeHtml(item.id)}')" class="text-[11px] bg-lux-bg hover:bg-lux-sage/30 text-lux-dark font-semibold px-2.5 py-1.5 rounded-lg transition">${primaryBtnText}</button>
+                    <div class="flex items-center gap-1.5">
+                        ${window.getCardWhatsAppHtml(item)}
+                        <button onclick="openDetailModal('${escapeHtml(item.id)}')" class="text-[11px] bg-lux-bg hover:bg-lux-sage/30 text-lux-dark font-semibold px-2.5 py-1.5 rounded-lg transition">${primaryBtnText}</button>
+                    </div>
                 </div>
             </div>
         `;
@@ -3554,6 +3577,7 @@ function openDetailModal(id) {
     }
 
     updateFavBtnStyle(id);
+    if (typeof window.renderDetailImprovements === 'function') window.renderDetailImprovements(item);
     document.getElementById('detail-modal').classList.remove('hidden');
 
     setTimeout(() => { renderMap(item.lat, item.lng, item.district); }, 200);
@@ -7350,7 +7374,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.20';
+window.ORONTES_BUILD = '2026.12.21';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
@@ -8851,6 +8875,380 @@ window.toggleVerifiedOnly = function () {
     if (typeof window.executeLocalFilters === 'function') window.executeLocalFilters();
 };
 
+/* =====================================================================
+   İYİLEŞTİRMELER (2026.12.20)
+   1 Konuşarak yazma · 2 Stok bitti · 3 Eski ilan hatırlatması · 4 Taslak
+   5 Karttan WhatsApp · 6 Boş aramada alım talebi · 7 Ortalama fiyat
+   8 Yükleniyor kartları · 9 Ana ekrana ekle · 10 Büyük yazı
+   ===================================================================== */
+
+window.waPhone = function (phone) {
+    let p = String(phone || '').replace(/[^0-9]/g, '');
+    if (p.startsWith('90') && p.length === 12) p = p.substring(2);
+    if (p.startsWith('0')) p = p.substring(1);
+    return p.length === 10 ? p : '';
+};
+
+/* ---- 5) Karttan doğrudan WhatsApp ---- */
+window.getCardWhatsAppHtml = function (item) {
+    if (!item || item.soldOut || item.listingType === 'hizmet') return '';
+    const p = window.waPhone(item.phone);
+    if (!p) return '';
+    const msg = `Merhaba ${item.seller || ''}, Orontes'teki "${item.title || ''}" ilanınız hakkında görüşmek istiyorum.`;
+    return `<a href="https://wa.me/90${p}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener"
+        data-contact-kind="ilan" data-contact-id="${escapeHtml(item.id)}" data-contact-category="${escapeHtml(item.category || '')}"
+        title="WhatsApp'tan yaz" aria-label="WhatsApp'tan yaz"
+        class="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center text-sm transition"><i class="fa-brands fa-whatsapp"></i></a>`;
+};
+
+/* ---- 6) Boş aramada alım talebi ---- */
+window.openBuyRequestFromSearch = function () {
+    const q = (document.getElementById('search-input') || {}).value || '';
+    const cat = (document.getElementById('category-filter') || {}).value || '';
+    window.openBuyRequestForm();
+    if (!window.currentUser) return;
+    setTimeout(() => {
+        const t = document.getElementById('br-title');
+        if (t && q.trim() && !t.value) t.value = q.trim() + ' arıyorum';
+        const c = document.getElementById('br-category');
+        if (c && cat) { c.value = cat; }
+    }, 50);
+};
+
+/* ---- 8) Yükleniyor kartları ---- */
+window.renderListingSkeleton = function (grid) {
+    grid = grid || document.getElementById('listings-grid');
+    if (!grid) return;
+    let html = '';
+    for (let i = 0; i < 6; i++) {
+        html += `<div class="bg-white rounded-2xl overflow-hidden border border-gray-200/70" aria-hidden="true">
+            <div class="h-44 skeleton-box"></div>
+            <div class="p-3.5 space-y-2">
+                <div class="h-2.5 w-1/3 skeleton-box rounded"></div>
+                <div class="h-3.5 w-4/5 skeleton-box rounded"></div>
+                <div class="h-2.5 w-1/2 skeleton-box rounded"></div>
+                <div class="h-5 w-1/4 skeleton-box rounded mt-3"></div>
+            </div></div>`;
+    }
+    grid.innerHTML = html;
+    if (!window._skeletonTimer) {
+        window._skeletonTimer = setTimeout(() => {
+            if (window.listingsLoaded) return;
+            const g = document.getElementById('listings-grid');
+            if (g && g.querySelector('.skeleton-box')) {
+                g.innerHTML = `<div class="col-span-full text-center py-14 bg-white rounded-2xl border border-gray-200 text-gray-500 text-xs px-4">
+                    İlanlar yüklenemedi. İnternet bağlantını kontrol et.
+                    <button onclick="location.reload()" class="block mx-auto mt-3 bg-lux-dark text-white font-bold px-4 py-2 rounded-xl text-xs">Sayfayı Yenile</button></div>`;
+            }
+        }, 20000);
+    }
+};
+if (!window.listingsLoaded) window.renderListingSkeleton();
+
+/* ---- 2) Stok bitti ---- */
+window.toggleSoldOut = async function (id) {
+    const item = window.findListing(id);
+    if (!item || !window.currentUser || item.uid !== window.currentUser.uid) {
+        window.showToast('Bu işlem sadece ilan sahibi tarafından yapılabilir.', 'error');
+        return;
+    }
+    const next = !item.soldOut;
+    try {
+        await update(ref(db, 'listings/' + id), { soldOut: next, confirmedAt: Date.now() });
+        item.soldOut = next; item.confirmedAt = Date.now();
+        if (window.extraListings[id]) { window.extraListings[id].soldOut = next; window.extraListings[id].confirmedAt = item.confirmedAt; }
+        window.showToast(next ? 'İlan "Stok bitti" olarak işaretlendi. İstediğinde tekrar stoğa alabilirsin.' : 'İlan tekrar stokta olarak gösteriliyor.', 'success');
+        if (typeof window.renderMyListingsTab === 'function') window.renderMyListingsTab();
+        if (window.activeListingId === id && !document.getElementById('detail-modal').classList.contains('hidden')) openDetailModal(id);
+        window.executeLocalFilters();
+    } catch (err) {
+        window.showToast('İşlem yapılamadı. İnternet bağlantını kontrol edip tekrar dene.', 'error');
+    }
+};
+
+/* ---- 3) Eski ilan hatırlatması ---- */
+window.STALE_LISTING_DAYS = 30;
+window.listingAgeDays = function (item) {
+    const last = Math.max(Number(item.date) || 0, Number(item.confirmedAt) || 0);
+    return last ? Math.floor((Date.now() - last) / 86400000) : 0;
+};
+window.getStaleNoticeHtml = function (item) {
+    if (!item || item.soldOut) return '';
+    const days = window.listingAgeDays(item);
+    if (days < window.STALE_LISTING_DAYS) return '';
+    return `<span class="block mt-1 text-[10px] text-amber-700 font-semibold">⏰ ${days} gündür güncellenmedi. Hâlâ geçerli mi?
+        <button onclick="window.confirmListingStillValid('${escapeHtml(item.id)}')" class="ml-1 bg-amber-100 hover:bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded">✔ Evet</button>
+        <button onclick="window.toggleSoldOut('${escapeHtml(item.id)}')" class="ml-0.5 bg-gray-200 text-gray-700 px-1.5 py-0.5 rounded">Stok bitti</button></span>`;
+};
+window.confirmListingStillValid = async function (id) {
+    const item = window.findListing(id);
+    if (!item || !window.currentUser || item.uid !== window.currentUser.uid) return;
+    try {
+        const now = Date.now();
+        await update(ref(db, 'listings/' + id), { confirmedAt: now });
+        item.confirmedAt = now;
+        if (window.extraListings[id]) window.extraListings[id].confirmedAt = now;
+        window.showToast('Teşekkürler! İlan güncel olarak işaretlendi.', 'success');
+        if (typeof window.renderMyListingsTab === 'function') window.renderMyListingsTab();
+    } catch (err) {
+        window.showToast('İşlem yapılamadı. Tekrar dene.', 'error');
+    }
+};
+window.checkStaleListings = async function () {
+    if (!window.currentUser) return;
+    const key = 'orontes_stale_check_' + window.currentUser.uid;
+    const today = new Date().toISOString().slice(0, 10);
+    try { if (localStorage.getItem(key) === today) return; } catch (e) {}
+    const mine = await window.fetchMyListings();
+    const stale = (mine || []).filter(l => !l.soldOut && window.listingAgeDays(l) >= window.STALE_LISTING_DAYS);
+    try { localStorage.setItem(key, today); } catch (e) {}
+    if (stale.length) {
+        window.showToast(`${stale.length} ilanın ${window.STALE_LISTING_DAYS} günden uzun süredir güncellenmedi. Hesabım > İlanlarım'dan "Hâlâ geçerli" ya da "Stok bitti" diyebilirsin.`, 'warning');
+    }
+};
+
+/* ---- 7) Ortalama fiyat ---- */
+window.HATAY_PLACE_WORDS = ['antakya','iskenderun','arsuz','dörtyol','dortyol','erzin','payas','belen','kırıkhan','kirikhan','reyhanlı','reyhanli','kumlu','hassa','altınözü','altinozu','yayladağı','yayladagi','samandağ','samandag','defne','harbiye','hatay','köy','koy','ev','yapımı','yapimi','taze','doğal','dogal','organik','satılık','satilik','yerli'];
+window.titleStems = function (title) {
+    return String(title || '').toLocaleLowerCase('tr-TR')
+        .replace(/[^a-zçğıöşü0-9 ]/g, ' ').split(/\s+/)
+        .filter(w => w.length >= 4 && !/^\d+$/.test(w) && !window.HATAY_PLACE_WORDS.includes(w))
+        .map(w => w.slice(0, 5));
+};
+window.getAveragePriceInfo = function (item) {
+    if (!item || item.listingType === 'hizmet') return null;
+    const stems = window.titleStems(item.title);
+    if (!stems.length) return null;
+    const unit = String(item.unit || '').toLocaleLowerCase('tr-TR');
+    const pool = {};
+    (window.listings || []).concat(Object.values(window.extraListings || {})).forEach(l => { pool[l.id] = l; });
+    const similar = Object.values(pool).filter(l => l.id !== item.id && !l.soldOut
+        && l.category === item.category
+        && String(l.unit || '').toLocaleLowerCase('tr-TR') === unit
+        && Number(l.price) > 0
+        && window.titleStems(l.title).some(st => stems.includes(st)));
+    if (similar.length < 2) return null;
+    const avg = similar.reduce((sum, l) => sum + Number(l.price), 0) / similar.length;
+    return { count: similar.length, avg: Math.round(avg * 100) / 100, unit: item.unit || '' };
+};
+
+window.renderDetailImprovements = function (item) {
+    const titleEl = document.getElementById('detail-title');
+    // Stok bitti rozeti
+    let badge = document.getElementById('detail-soldout-badge');
+    if (!badge && titleEl) {
+        badge = document.createElement('div');
+        badge.id = 'detail-soldout-badge';
+        badge.className = 'hidden mt-1.5 inline-block bg-gray-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg';
+        badge.textContent = '📦 Stok bitti — satıcı yeniden stoğa alana kadar satışta değil';
+        titleEl.insertAdjacentElement('afterend', badge);
+    }
+    if (badge) badge.classList.toggle('hidden', !item.soldOut);
+
+    // Ortalama fiyat
+    let avgEl = document.getElementById('detail-avg-price');
+    const priceEl = document.getElementById('detail-unit');
+    if (!avgEl && priceEl) {
+        avgEl = document.createElement('span');
+        avgEl.id = 'detail-avg-price';
+        avgEl.className = 'block text-[10px] text-lux-olive font-semibold mt-1 max-w-[150px] ml-auto leading-snug';
+        priceEl.insertAdjacentElement('afterend', avgEl);
+    }
+    if (avgEl) {
+        const info = window.getAveragePriceInfo(item);
+        avgEl.textContent = info ? `📊 Sitedeki benzer ${info.count} ilanın ortalaması: ${info.avg} TL${info.unit ? ' / ' + info.unit : ''}` : '';
+        avgEl.classList.toggle('hidden', !info);
+    }
+
+    // Sahibi için stok düğmesi
+    let ownerBtn = document.getElementById('detail-soldout-toggle');
+    const editBtn = document.getElementById('edit-btn');
+    if (!ownerBtn && editBtn && editBtn.parentElement) {
+        ownerBtn = document.createElement('button');
+        ownerBtn.id = 'detail-soldout-toggle';
+        ownerBtn.type = 'button';
+        editBtn.parentElement.insertBefore(ownerBtn, editBtn);
+    }
+    if (ownerBtn) {
+        const isOwner = !!(window.currentUser && item.uid === window.currentUser.uid);
+        ownerBtn.classList.toggle('hidden', !isOwner);
+        ownerBtn.className = `${isOwner ? '' : 'hidden '}${item.soldOut ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-700'} px-2.5 py-1.5 rounded-lg font-semibold text-[11px] transition`;
+        ownerBtn.textContent = item.soldOut ? '↩️ Stoğa al' : '📦 Stok bitti';
+        ownerBtn.onclick = () => window.toggleSoldOut(item.id);
+    }
+};
+
+/* ---- 4) İlan taslağı ---- */
+window.LISTING_DRAFT_FIELDS = ['form-title', 'form-listing-type', 'form-category', 'form-price', 'form-unit', 'form-district', 'form-neighborhood', 'form-desc', 'form-producer-story', 'form-video-url', 'form-harvest-date', 'form-business-type', 'form-min-order'];
+window.draftKey = function () { return window.currentUser ? 'orontes_draft_' + window.currentUser.uid : null; };
+window.saveListingDraft = function () {
+    const key = window.draftKey();
+    const editEl = document.getElementById('edit-listing-id');
+    if (!key || (editEl && editEl.value)) return;
+    const data = {};
+    let hasContent = false;
+    window.LISTING_DRAFT_FIELDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        data[id] = el.value;
+        if (['form-title', 'form-desc', 'form-price', 'form-producer-story'].includes(id) && String(el.value).trim()) hasContent = true;
+    });
+    try {
+        if (hasContent) localStorage.setItem(key, JSON.stringify({ t: Date.now(), data }));
+        else localStorage.removeItem(key);
+    } catch (e) {}
+};
+window.restoreListingDraft = function () {
+    const key = window.draftKey();
+    if (!key) return;
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+    if (!draft || !draft.data) return;
+    if (Date.now() - (draft.t || 0) > 14 * 86400000) { window.clearListingDraft(); return; }
+    // Önce ilan türü ve kategori (kategori listesi türe göre değişiyor)
+    const lt = document.getElementById('form-listing-type');
+    if (lt && draft.data['form-listing-type']) { lt.value = draft.data['form-listing-type']; if (typeof window.filterCategoryOptions === 'function') window.filterCategoryOptions(); }
+    window.LISTING_DRAFT_FIELDS.forEach(id => {
+        if (id === 'form-listing-type') return;
+        const el = document.getElementById(id);
+        if (el && draft.data[id] !== undefined && draft.data[id] !== '') el.value = draft.data[id];
+    });
+    if (typeof window.toggleDynamicFields === 'function') window.toggleDynamicFields();
+    window.showToast('Yarım kalan ilanın geri getirildi. İstemiyorsan formun altındaki "Taslağı sil" bağlantısını kullan.', 'success');
+    const clr = document.getElementById('draft-clear-link');
+    if (clr) clr.classList.remove('hidden');
+};
+window.clearListingDraft = function (resetForm) {
+    const key = window.draftKey();
+    try { if (key) localStorage.removeItem(key); } catch (e) {}
+    const clr = document.getElementById('draft-clear-link');
+    if (clr) clr.classList.add('hidden');
+    if (resetForm) {
+        ['form-title', 'form-price', 'form-desc', 'form-producer-story', 'form-video-url', 'form-neighborhood', 'form-min-order', 'form-harvest-date'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.value = '';
+        });
+        window.showToast('Taslak silindi.', 'success');
+    }
+};
+(function setupDraftAutosave() {
+    const form = document.getElementById('add-listing-form');
+    if (!form) return;
+    let t = null;
+    const schedule = () => { clearTimeout(t); t = setTimeout(window.saveListingDraft, 600); };
+    form.addEventListener('input', schedule);
+    form.addEventListener('change', schedule);
+})();
+
+/* ---- 1) Konuşarak yazma ---- */
+window.voiceRecognition = null;
+window.toggleVoiceInput = function (targetId, btn) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { window.showToast('Bu tarayıcı sesle yazmayı desteklemiyor.', 'warning'); return; }
+    if (window.voiceRecognition) { window.voiceRecognition.stop(); return; }
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    const rec = new SR();
+    rec.lang = document.documentElement.lang === 'ar' ? 'ar-SA' : 'tr-TR';
+    rec.continuous = true;
+    rec.interimResults = false;
+    const original = btn ? btn.innerHTML : '';
+    rec.onstart = () => {
+        if (btn) { btn.innerHTML = '<i class="fa-solid fa-circle text-red-500 animate-pulse"></i> Dinliyorum… bitirmek için bas'; btn.classList.add('ring-2', 'ring-red-300'); }
+    };
+    rec.onresult = (e) => {
+        let text = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+            if (e.results[i].isFinal) text += e.results[i][0].transcript;
+        }
+        text = text.trim();
+        if (!text) return;
+        const sep = target.value && !/\s$/.test(target.value) ? ' ' : '';
+        target.value = (target.value + sep + text.charAt(0).toLocaleUpperCase('tr-TR') + text.slice(1)).slice(0, 5000);
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') window.showToast('Mikrofon izni verilmedi. Tarayıcı ayarlarından mikrofona izin ver.', 'warning');
+        else if (e.error !== 'aborted' && e.error !== 'no-speech') window.showToast('Ses anlaşılamadı, tekrar dene.', 'warning');
+    };
+    rec.onend = () => {
+        window.voiceRecognition = null;
+        if (btn) { btn.innerHTML = original; btn.classList.remove('ring-2', 'ring-red-300'); }
+    };
+    window.voiceRecognition = rec;
+    try { rec.start(); } catch (err) { window.voiceRecognition = null; }
+};
+(function showVoiceButtons() {
+    if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return;
+    document.querySelectorAll('.voice-input-btn').forEach(b => b.classList.remove('hidden'));
+})();
+
+/* ---- 10) Büyük yazı ---- */
+window.applyLargeText = function (on) {
+    document.documentElement.classList.toggle('large-text', !!on);
+    const b = document.getElementById('large-text-btn');
+    if (b) { b.classList.toggle('bg-lux-gold', !!on); b.classList.toggle('text-lux-dark', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+};
+window.toggleLargeText = function () {
+    const on = !document.documentElement.classList.contains('large-text');
+    try { localStorage.setItem('orontes_large_text', on ? '1' : '0'); } catch (e) {}
+    window.applyLargeText(on);
+    window.showToast(on ? 'Büyük yazı açıldı.' : 'Normal yazı boyutuna dönüldü.', 'success');
+};
+try { if (localStorage.getItem('orontes_large_text') === '1') window.applyLargeText(true); } catch (e) {}
+
+/* ---- 9) Ana ekrana ekle ---- */
+(function setupInstallHint() {
+    const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (standalone) return;
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+
+    let visits = 0;
+    try {
+        visits = Number(localStorage.getItem('orontes_visits') || 0) + 1;
+        localStorage.setItem('orontes_visits', String(visits));
+        if (localStorage.getItem('orontes_install_hint') === 'never') return;
+        const later = Number(localStorage.getItem('orontes_install_hint_later') || 0);
+        if (later && Date.now() - later < 7 * 86400000) return;
+    } catch (e) { return; }
+    if (visits < 2) return;
+
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    setTimeout(() => {
+        try { if (!localStorage.getItem('orontes_consent')) return; } catch (e) {}
+        if (!isIOS && !deferredPrompt) return;
+        if (document.documentElement.classList.contains('modal-open')) return;
+        const box = document.createElement('div');
+        box.id = 'install-hint';
+        box.className = 'fixed left-3 right-3 sm:left-auto sm:right-4 sm:w-80 bottom-20 sm:bottom-4 z-[60] bg-white rounded-2xl shadow-2xl border border-lux-gold/40 p-3.5 text-xs';
+        box.innerHTML = `<div class="flex items-start gap-2.5">
+            <img src="icon-192.png" alt="" class="w-10 h-10 rounded-xl flex-shrink-0">
+            <div class="flex-1">
+                <p class="font-bold text-lux-dark mb-0.5">Orontes'i ana ekranına ekle</p>
+                <p class="text-gray-600 leading-snug">${isIOS
+                    ? 'Uygulama gibi tek dokunuşla açılır: alttaki <b>Paylaş</b> <i class="fa-solid fa-arrow-up-from-bracket"></i> düğmesine, sonra <b>"Ana Ekrana Ekle"</b>ye bas.'
+                    : 'Uygulama gibi tek dokunuşla açılır, telefonunda yer kaplamaz.'}</p>
+                <div class="flex gap-2 mt-2.5">
+                    ${isIOS ? '' : '<button id="install-hint-add" class="bg-lux-dark text-white font-bold px-3 py-1.5 rounded-lg">Ekle</button>'}
+                    <button id="install-hint-later" class="bg-lux-bg text-lux-dark font-semibold px-3 py-1.5 rounded-lg">Sonra</button>
+                    <button id="install-hint-never" class="text-gray-400 px-2 py-1.5">Bir daha gösterme</button>
+                </div>
+            </div></div>`;
+        document.body.appendChild(box);
+        const close = () => box.remove();
+        box.querySelector('#install-hint-later').onclick = () => { try { localStorage.setItem('orontes_install_hint_later', String(Date.now())); } catch (e) {} close(); };
+        box.querySelector('#install-hint-never').onclick = () => { try { localStorage.setItem('orontes_install_hint', 'never'); } catch (e) {} close(); };
+        const add = box.querySelector('#install-hint-add');
+        if (add) add.onclick = async () => {
+            close();
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            try { const r = await deferredPrompt.userChoice; if (r && r.outcome === 'accepted') localStorage.setItem('orontes_install_hint', 'never'); } catch (e) {}
+            deferredPrompt = null;
+        };
+    }, 15000);
+})();
+
 /* ------------------------- AÇILIR PENCERE KAYDIRMA KİLİDİ -------------------------
    iPhone'da pencere (ilan detayı vb.) açıkken parmak hareketi arkadaki sayfayı kaydırıyordu.
    Herhangi bir tam ekran pencere açıkken sayfayı yerinde sabitler, kapanınca eski yerine döner. */
@@ -8891,6 +9289,11 @@ if (window.I18N_TR2AR) {
         "Örn: Kışlak Mahallesi / Karaali Köyü": "مثال: حي كيشلاك / قرية قره علي",
         "Gerçek Ad Soyad / Firma Ünvanı*": "الاسم الحقيقي الكامل / اسم الشركة*",
         "🏷️ İndirimli": "🏷️ مخفَّض",
+        "📦 Stok bitti": "📦 نفد المخزون",
+        "🤝 Alım Talebi Aç": "🤝 أنشئ طلب شراء",
+        "Aradığını bulamadın mı? Alım talebi aç, üreticiler sana ulaşsın.": "لم تجد ما تبحث عنه؟ أنشئ طلب شراء وسيتواصل معك المنتجون.",
+        "Konuşarak yaz": "اكتب بالصوت",
+        "Taslağı sil": "احذف المسودة",
         "Acil": "عاجل",
         "Hatay Dışı": "خارج هاتاي",
         "Hizmet": "خدمة",
