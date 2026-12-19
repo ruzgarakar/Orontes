@@ -2793,7 +2793,7 @@ function updateMarqueeData() {
     if (typeof window.getMarketAverages === 'function') {
         window.getMarketAverages(10).forEach(a => {
             const emoji = categoryEmojis[a.category] || '📦';
-            contentHTML += `<button onclick="window.searchMarketProduct('${escapeHtml(a.searchWord)}')" title="Sitedeki ${a.count} ilanın ortalama fiyatı" class="hover:bg-lux-dark text-white font-medium px-2.5 py-1 rounded-lg bg-emerald-900/60 border border-emerald-400/40 cursor-pointer whitespace-nowrap transition flex items-center space-x-1">
+            contentHTML += `<button onclick="window.searchMarketProduct('${escapeHtml(a.searchWord)}')" title="Sitedeki ${a.count} ilanın ortalama fiyatı" class="hover:bg-lux-dark text-white font-medium px-2.5 py-1 rounded-lg bg-lux-dark/50 border border-lux-gold/30 cursor-pointer whitespace-nowrap transition flex items-center space-x-1">
                 <span>${emoji}</span>
                 <span><b>${escapeHtml(a.name)}</b> ort. <b class="text-lux-gold">${a.avg} TL</b>${a.unit ? ' / ' + escapeHtml(a.unit) : ''} <span class="text-lux-sage">(${a.count} ilan)</span></span>
             </button>`;
@@ -7384,7 +7384,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.23';
+window.ORONTES_BUILD = '2026.12.24';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
