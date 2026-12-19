@@ -7374,7 +7374,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.21';
+window.ORONTES_BUILD = '2026.12.22';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
@@ -9143,7 +9143,14 @@ window.clearListingDraft = function (resetForm) {
 window.voiceRecognition = null;
 window.toggleVoiceInput = function (targetId, btn) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { window.showToast('Bu tarayıcı sesle yazmayı desteklemiyor.', 'warning'); return; }
+    if (!SR) {
+        const hint = document.getElementById('voice-fallback-hint');
+        if (hint) hint.classList.remove('hidden');
+        const ta = document.getElementById(targetId);
+        if (ta) ta.focus();
+        window.showToast('Telefon klavyesindeki 🎤 mikrofon tuşuyla konuşarak yazabilirsin.', 'warning');
+        return;
+    }
     if (window.voiceRecognition) { window.voiceRecognition.stop(); return; }
     const target = document.getElementById(targetId);
     if (!target) return;
@@ -9177,16 +9184,15 @@ window.toggleVoiceInput = function (targetId, btn) {
     window.voiceRecognition = rec;
     try { rec.start(); } catch (err) { window.voiceRecognition = null; }
 };
-(function showVoiceButtons() {
-    if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return;
-    document.querySelectorAll('.voice-input-btn').forEach(b => b.classList.remove('hidden'));
-})();
 
 /* ---- 10) Büyük yazı ---- */
 window.applyLargeText = function (on) {
     document.documentElement.classList.toggle('large-text', !!on);
     const b = document.getElementById('large-text-btn');
     if (b) { b.classList.toggle('bg-lux-gold', !!on); b.classList.toggle('text-lux-dark', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    const lbl = document.getElementById('large-text-label');
+    if (lbl) lbl.textContent = on ? 'Yazıyı Küçült' : 'Yazıyı Büyüt';
+    if (b) b.title = b.ariaLabel = on ? 'Yazıları normal boyuta döndür' : 'Yazıları büyüt';
 };
 window.toggleLargeText = function () {
     const on = !document.documentElement.classList.contains('large-text');
@@ -9292,7 +9298,9 @@ if (window.I18N_TR2AR) {
         "📦 Stok bitti": "📦 نفد المخزون",
         "🤝 Alım Talebi Aç": "🤝 أنشئ طلب شراء",
         "Aradığını bulamadın mı? Alım talebi aç, üreticiler sana ulaşsın.": "لم تجد ما تبحث عنه؟ أنشئ طلب شراء وسيتواصل معك المنتجون.",
-        "Konuşarak yaz": "اكتب بالصوت",
+        "Konuşarak yaz — bas ve konuş, açıklama kendiliğinden yazılsın": "اكتب بالصوت — اضغط وتكلّم وسيُكتب الوصف تلقائياً",
+        "Yazıyı Büyüt": "تكبير الخط",
+        "Yazıyı Küçült": "تصغير الخط",
         "Taslağı sil": "احذف المسودة",
         "Acil": "عاجل",
         "Hatay Dışı": "خارج هاتاي",
