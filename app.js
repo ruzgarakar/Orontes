@@ -2790,6 +2790,16 @@ function updateMarqueeData() {
         </button>`;
     }
 
+    if (typeof window.getMarketAverages === 'function') {
+        window.getMarketAverages(10).forEach(a => {
+            const emoji = categoryEmojis[a.category] || '📦';
+            contentHTML += `<button onclick="window.searchMarketProduct('${escapeHtml(a.searchWord)}')" title="Sitedeki ${a.count} ilanın ortalama fiyatı" class="hover:bg-lux-dark text-white font-medium px-2.5 py-1 rounded-lg bg-emerald-900/60 border border-emerald-400/40 cursor-pointer whitespace-nowrap transition flex items-center space-x-1">
+                <span>${emoji}</span>
+                <span><b>${escapeHtml(a.name)}</b> ort. <b class="text-lux-gold">${a.avg} TL</b>${a.unit ? ' / ' + escapeHtml(a.unit) : ''} <span class="text-lux-sage">(${a.count} ilan)</span></span>
+            </button>`;
+        });
+    }
+
     categories.forEach(cat => {
         const catListings = items.filter(i => i.category === cat);
         if (catListings.length > 0) {
@@ -7374,7 +7384,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.22';
+window.ORONTES_BUILD = '2026.12.23';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
@@ -9008,10 +9018,14 @@ window.checkStaleListings = async function () {
 };
 
 /* ---- 7) Ortalama fiyat ---- */
-window.HATAY_PLACE_WORDS = ['antakya','iskenderun','arsuz','dörtyol','dortyol','erzin','payas','belen','kırıkhan','kirikhan','reyhanlı','reyhanli','kumlu','hassa','altınözü','altinozu','yayladağı','yayladagi','samandağ','samandag','defne','harbiye','hatay','köy','koy','ev','yapımı','yapimi','taze','doğal','dogal','organik','satılık','satilik','yerli'];
-window.titleStems = function (title) {
+window.HATAY_PLACE_WORDS = ['antakya','iskenderun','arsuz','dörtyol','dortyol','erzin','payas','belen','kırıkhan','kirikhan','reyhanlı','reyhanli','kumlu','hassa','altınözü','altinozu','yayladağı','yayladagi','samandağ','samandag','defne','harbiye','hatay','köy','koy','ev','yapımı','yapimi','taze','doğal','dogal','organik','satılık','satilik','yerli','yeşil','yesil','kırmızı','kirmizi','sofralık','sofralik','kışlık','kislik','katkısız','katkisiz','naturel','natürel','soğuk','soguk','sıkım','sikim','dalından','dalindan','güneşte','guneste','kurutulmuş','kurutulmus','pilavlık','pilavlik','toptan','kalite','kaliteli','adet','paket','kilo','kiloluk','hakiki','gerçek','gercek','orijinal'];
+window.normalizeProductTitle = function (title) {
     return String(title || '').toLocaleLowerCase('tr-TR')
-        .replace(/[^a-zçğıöşü0-9 ]/g, ' ').split(/\s+/)
+        .replace(/[^a-zçğıöşü0-9 ]/g, ' ')
+        .replace(/zeytin\s+yağ/g, 'zeytinyağ');
+};
+window.titleStems = function (title) {
+    return window.normalizeProductTitle(title).split(/\s+/)
         .filter(w => w.length >= 4 && !/^\d+$/.test(w) && !window.HATAY_PLACE_WORDS.includes(w))
         .map(w => w.slice(0, 5));
 };
@@ -9029,7 +9043,48 @@ window.getAveragePriceInfo = function (item) {
         && window.titleStems(l.title).some(st => stems.includes(st)));
     if (similar.length < 2) return null;
     const avg = similar.reduce((sum, l) => sum + Number(l.price), 0) / similar.length;
-    return { count: similar.length, avg: Math.round(avg * 100) / 100, unit: item.unit || '' };
+    return { count: similar.length, avg: (avg >= 100 ? Math.round(avg) : Math.round(avg * 10) / 10).toLocaleString('tr-TR'), unit: item.unit || '' };
+};
+
+/* Canlı Piyasa Endeksi için ürün bazında ortalama fiyatlar (en az 2 ilanı olan ürünler) */
+window.getMarketAverages = function (limit) {
+    const items = (window.listings || []).filter(l => !l.soldOut && l.listingType !== 'hizmet' && Number(l.price) > 0);
+    const keyOf = (l, st) => `${st}|${String(l.unit || '').toLocaleLowerCase('tr-TR')}|${l.category || ''}`;
+    const counts = {};
+    items.forEach(l => [...new Set(window.titleStems(l.title))].forEach(st => { const k = keyOf(l, st); counts[k] = (counts[k] || 0) + 1; }));
+    const groups = {};
+    items.forEach(l => {
+        const stems = [...new Set(window.titleStems(l.title))];
+        if (!stems.length) return;
+        let best = null;
+        stems.forEach(st => { const k = keyOf(l, st); if (!best || counts[k] > counts[best]) best = k; });
+        if (counts[best] < 2) return;
+        (groups[best] = groups[best] || []).push(l);
+    });
+    const result = Object.entries(groups).filter(([, ls]) => ls.length >= 2).map(([k, ls]) => {
+        const st = k.split('|')[0];
+        const words = {};
+        ls.forEach(l => window.normalizeProductTitle(l.title).split(/\s+/)
+            .filter(w => w.startsWith(st)).forEach(w => { words[w] = (words[w] || 0) + 1; }));
+        const word = Object.keys(words).sort((a, b) => (words[b] - words[a]) || (a.length - b.length))[0] || st;
+        const avg = ls.reduce((sum, l) => sum + Number(l.price), 0) / ls.length;
+        return {
+            name: word.charAt(0).toLocaleUpperCase('tr-TR') + word.slice(1),
+            searchWord: word,
+            category: ls[0].category,
+            unit: ls[0].unit || '',
+            count: ls.length,
+            avg: (avg >= 100 ? Math.round(avg) : Math.round(avg * 10) / 10).toLocaleString('tr-TR')
+        };
+    }).sort((a, b) => b.count - a.count);
+    return typeof limit === 'number' ? result.slice(0, limit) : result;
+};
+window.searchMarketProduct = function (word) {
+    const input = document.getElementById('search-input');
+    if (input) input.value = word;
+    const cat = document.getElementById('category-filter');
+    if (cat && cat.value) { cat.value = ''; window.filterListings(); } else { window.executeLocalFilters(); }
+    window.goToSection('listings-main');
 };
 
 window.renderDetailImprovements = function (item) {
