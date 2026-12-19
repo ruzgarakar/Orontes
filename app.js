@@ -5540,14 +5540,19 @@ window.buildShareCard = async function (item) {
     ctx.fillStyle = fade;
     ctx.fillRect(0, imgH - 240, W, 240);
 
+    // Logo kutusu: genişlik yazıya göre, sağ ve sol boşluk eşit
+    ctx.font = '900 50px Inter, Segoe UI, system-ui, sans-serif';
+    const logoPad = 28;
+    const logoW = Math.ceil(ctx.measureText('ORONTES').width) + logoPad * 2;
     ctx.fillStyle = '#bca879';
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(56, 56, 330, 92, 22); else ctx.rect(56, 56, 330, 92);
+    if (ctx.roundRect) ctx.roundRect(56, 56, logoW, 92, 22); else ctx.rect(56, 56, logoW, 92);
     ctx.fill();
     ctx.fillStyle = '#07332c';
-    ctx.font = '900 50px Inter, Segoe UI, system-ui, sans-serif';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ORONTES', 82, 104);
+    ctx.fillText('ORONTES', 56 + logoW / 2, 104);
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
 
     let bx = 56;
@@ -7384,7 +7389,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.24';
+window.ORONTES_BUILD = '2026.12.25';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
