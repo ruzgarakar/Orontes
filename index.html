@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <!-- app.js ile eşleşmesi gereken sürüm damgası (ikisi de aynı olmalı) -->
-    <meta name="orontes-build" content="2026.12.26">
+    <meta name="orontes-build" content="2026.12.26.1">
     <title>ORONTES | Hatay Yerel Pazaryeri & Hizmet Ağı</title>
     <meta name="description" content="Hatay'ın yerel ürün ve hizmet ilanları: narenciye, zeytinyağı, defne sabunu, el sanatları ve daha fazlası. Üreticiden doğrudan, aracısız ve komisyonsuz.">
     <link rel="canonical" href="https://ruzgarakar.github.io/Orontes/">
@@ -158,11 +158,10 @@
                         <span class="hidden sm:inline" data-i18n="nav.account">Hesabım</span>
                     </button>
                     <button onclick="handleLogout()" title="Çıkış Yap" class="text-gray-300 hover:text-red-400 text-xs px-1.5 py-1"><i class="fa-solid fa-right-from-bracket"></i></button>
-                    <button onclick="openFormModal()" class="hidden sm:flex bg-lux-gold hover:bg-[#ad9868] text-lux-dark font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm shadow-sm transition items-center space-x-1.5">
-                        <i class="fa-solid fa-plus text-xs"></i>
-                        <span>İlan Ver</span>
-                    </button>
                 </div>
+                <button type="button" onclick="openFormModal()" class="hidden sm:flex bg-lux-gold hover:bg-[#ad9868] text-lux-dark font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm shadow-sm transition items-center gap-1.5 whitespace-nowrap">
+                    <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i><span>Ücretsiz İlan Ver</span>
+                </button>
             </div>
         </div>
     </header>
@@ -170,6 +169,7 @@
     <div class="bg-lux-olive text-white text-[11px] py-2 overflow-hidden border-b border-lux-dark/20 relative">
         <div class="marquee-wrapper" id="marquee-container"></div>
     </div>
+    <p class="bg-lux-dark text-lux-sage text-center text-[11px] leading-relaxed px-4 py-1.5">Fiyatlar Orontes ilanlarının ortalamasıdır; az sayıdaki ilan, gerçek satış fiyatlarını veya piyasa genelini temsil etmeyebilir.</p>
 
     <!-- HERO SECTION -->
     <section id="hero-section" class="bg-lux-dark text-white pt-5 pb-9 sm:py-10 px-4 border-b border-lux-olive/30">
@@ -556,7 +556,7 @@
                     </div>
                     <div>
                         <p class="font-semibold text-gray-800">Doğrulanmış Üretici rozeti nedir?</p>
-                        <p class="font-light">ÇKS belgesi veya Ziraat Odası faaliyet belgesi yönetim tarafından incelenip onaylanan üreticilere verilir. Filtredeki “Sadece Doğrulanmış Üreticiler” seçeneğiyle yalnızca bu üreticilerin ilanlarını görebilirsiniz.</p>
+                        <p class="font-light">ÇKS belgesi veya Ziraat Odası faaliyet belgesi yönetim tarafından incelenip onaylanan üreticilere verilir. Bu rozet ürün kalitesini veya alışverişi garanti etmez. Filtredeki “Sadece Doğrulanmış Üreticiler” seçeneğiyle yalnızca bu üreticilerin ilanlarını görebilirsiniz.</p>
                     </div>
                 </div>
             </div>
@@ -1958,6 +1958,7 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=2026.12.26"></script>
+    <script type="module" src="app.js?v=2026.12.26.1"></script>
 </body>
 </html>
+
