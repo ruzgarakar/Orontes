@@ -2779,7 +2779,7 @@ function updateMarqueeData() {
 
     if (items.length === 0) {
         const brCountEmpty = (window.buyRequests || []).filter(r => (r.status || 'Açık') === 'Açık').length;
-        container.innerHTML = `<div class="flex space-x-8 items-center px-4"><span class="font-bold text-lux-gold uppercase">Canlı Piyasa Endeksi:</span><span>Sitede henüz aktif ilan bulunmuyor.</span>${brCountEmpty > 0 ? `<button onclick="window.goToSection('buyrequests-section')" class="bg-lux-gold text-lux-dark font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">🤝 ${brCountEmpty} Aktif Alım Talebi</button>` : ''}</div>`;
+        container.innerHTML = `<div class="flex space-x-8 items-center px-4"><span class="font-bold text-lux-gold uppercase">Orontes İlan Fiyatları:</span><span>Sitede henüz aktif ilan bulunmuyor.</span>${brCountEmpty > 0 ? `<button onclick="window.goToSection('buyrequests-section')" class="bg-lux-gold text-lux-dark font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">🤝 ${brCountEmpty} Aktif Alım Talebi</button>` : ''}</div>`;
         return;
     }
 
@@ -2791,7 +2791,7 @@ function updateMarqueeData() {
     ];
 
     let contentHTML = `<div class="flex space-x-4 items-center px-4 shrink-0">
-        <span class="font-bold text-lux-gold uppercase flex items-center space-x-1 mr-2"><i class="fa-solid fa-chart-line"></i><span>Canlı Piyasa Endeksi:</span></span>`;
+        <span class="font-bold text-lux-gold uppercase flex items-center space-x-1 mr-2"><i class="fa-solid fa-chart-line"></i><span>Orontes İlan Fiyatları:</span></span>`;
 
     const openGbCount = (window.groupBuys || []).filter(g => (g.status || 'Açık') !== 'Kapandı').length;
     if (openGbCount > 0) {
@@ -7406,7 +7406,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.26';
+window.ORONTES_BUILD = '2026.12.26.1';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
@@ -7508,7 +7508,7 @@ window.getVerifiedCardBadge = function (uid) {
     if (!v) return '';
     const t = window.VERIFICATION_TYPES[v.type] || {};
     return '<span class="verified-card-badge inline-flex items-center gap-1 bg-lux-dark/90 text-lux-gold border border-lux-gold/60 font-bold text-[9px] px-2 py-0.5 rounded-md shadow-sm backdrop-blur-sm" title="' +
-        escapeHtml(t.label || 'Doğrulanmış Üretici') + '">' +
+        escapeHtml((t.label || 'Doğrulanmış Üretici') + ' — Belge Orontes tarafından incelenmiştir. Rozet ürün kalitesini veya alışverişi garanti etmez.') + '">' +
         '<i class="fa-solid fa-circle-check"></i><span>Doğrulanmış Üretici</span></span>';
 };
 
@@ -7525,7 +7525,8 @@ window.getVerifiedFullBadge = function (uid, dark) {
     return '<span class="' + cls + ' border text-[10px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5" ' +
         'title="' + escapeHtml(tarih ? tarih + ' tarihinde onaylandı' : 'Onaylandı') + '">' +
         '<i class="fa-solid ' + escapeHtml(t.icon || 'fa-circle-check') + '"></i>' +
-        escapeHtml(t.label || 'Doğrulanmış Üretici') + '</span>';
+        escapeHtml(t.label || 'Doğrulanmış Üretici') + '</span>' +
+        '<span class="block mt-1 text-xs leading-relaxed">Üretici belgesi Orontes tarafından incelendi. Bu rozet ürün kalitesini veya alışverişi garanti etmez.</span>';
 };
 
 /* Belge görselini okunabilirliği koruyarak küçültür (QR'ın okunabilmesi için çözünürlük yüksek tutulur) */
@@ -9419,3 +9420,4 @@ if (window.I18N_TR2AR) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', modul7Baslat);
     else modul7Baslat();
 })();
+
