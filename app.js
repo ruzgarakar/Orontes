@@ -258,7 +258,8 @@ window.showErrorPage = function(statusCode = 400, message = "Kötü İstek (Bad 
     `;
 };
 
-window.showToast = function(message, type = 'success') {
+window.showToast = function(message, type = 'success', opts) {
+    opts = opts || {};
     const toast = document.createElement('div');
     toast.innerHTML = `<div style="display:flex; align-items:center; gap:10px;">
         <i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : (type === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-check')}"></i>
@@ -286,6 +287,22 @@ window.showToast = function(message, type = 'success') {
     else if (type === 'warning') toast.style.backgroundColor = '#f59e0b';
     else toast.style.backgroundColor = '#10b981';
 
+    if (typeof opts.onClick === 'function') {
+        toast.style.cursor = 'pointer';
+        toast.setAttribute('role', 'button');
+        toast.title = opts.title || '';
+        if (opts.actionText) {
+            const act = document.createElement('div');
+            act.textContent = opts.actionText;
+            act.style.cssText = 'margin-top:6px; font-weight:700; text-decoration:underline;';
+            toast.appendChild(act);
+        }
+        toast.addEventListener('click', () => {
+            toast.remove();
+            opts.onClick();
+        });
+    }
+
     document.body.appendChild(toast);
     
     setTimeout(() => {
@@ -297,7 +314,7 @@ window.showToast = function(message, type = 'success') {
         toast.style.transform = 'translateY(20px)';
         toast.style.opacity = '0';
         setTimeout(() => toast.remove(), 400);
-    }, 5000);
+    }, opts.duration || 5000);
 };
 
 /* ---------------------------------------------------------------------------
@@ -7389,7 +7406,7 @@ window.applyLanguage(window.currentLang);
    index.html ile app.js'in AYNI sürümden olduğunu doğrular. Biri eski kalırsa
    butonlar sessizce çalışmaz; bu denetim durumu ekranda açıkça bildirir.
    ========================================================================================= */
-window.ORONTES_BUILD = '2026.12.25';
+window.ORONTES_BUILD = '2026.12.26';
 
 window.checkOrontesBuild = function () {
     const meta = document.querySelector('meta[name="orontes-build"]');
@@ -9017,8 +9034,15 @@ window.checkStaleListings = async function () {
     const mine = await window.fetchMyListings();
     const stale = (mine || []).filter(l => !l.soldOut && window.listingAgeDays(l) >= window.STALE_LISTING_DAYS);
     try { localStorage.setItem(key, today); } catch (e) {}
-    if (stale.length) {
-        window.showToast(`${stale.length} ilanın ${window.STALE_LISTING_DAYS} günden uzun süredir güncellenmedi. Hesabım > İlanlarım'dan "Hâlâ geçerli" ya da "Stok bitti" diyebilirsin.`, 'warning');
+    if (stale.length === 1) {
+        const it = stale[0];
+        window.showToast(`"${it.title}" ilanın ${window.listingAgeDays(it)} gündür güncellenmedi. Hâlâ geçerli mi?`, 'warning', {
+            onClick: () => openDetailModal(it.id), actionText: 'İlana git →', title: 'İlanı aç', duration: 12000
+        });
+    } else if (stale.length > 1) {
+        window.showToast(`${stale.length} ilanın ${window.STALE_LISTING_DAYS} günden uzun süredir güncellenmedi. Hâlâ geçerliler mi?`, 'warning', {
+            onClick: () => { openAccountModal(); switchAccountTab('listings'); }, actionText: 'İlanlarıma git →', title: 'İlanlarımı aç', duration: 12000
+        });
     }
 };
 
